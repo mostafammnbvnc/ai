@@ -1,0 +1,1254 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-key="appTitle">محادثة مع الذكاء الاصطناعي</title>
+    <!-- Tailwind CSS for modern styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Font for Arabic text, making it look elegant */
+        @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap');
+        body {
+            font-family: 'Tajawal', sans-serif;
+            overflow-y: hidden; /* Prevent body scroll, chatContainer will handle it */
+            height: 100vh; /* Make body fill viewport height */
+            width: 100vw; /* Make body fill viewport width */
+            display: flex; /* Use flexbox for body to center content if needed, or fill */
+            flex-direction: column; /* Arrange children vertically */
+            background-color: #111827; /* Dark gray for body background */
+            color: #F9FAFB; /* Light text color */
+        }
+        /* Custom scrollbar styling for better aesthetics */
+        #chatContainer::-webkit-scrollbar {
+            width: 8px;
+        }
+        #chatContainer::-webkit-scrollbar-thumb {
+            background-color: #60A5FA; /* Blue-400 for dark theme */
+            border-radius: 4px;
+        }
+        #chatContainer::-webkit-scrollbar-track {
+            background-color: #374151; /* Gray-700 for dark theme */
+        }
+        /* General message wrapper styling */
+        .message-wrapper {
+            margin-bottom: 1rem; /* Spacing between message groups */
+        }
+        /* Avatar styling */
+        .avatar {
+            width: 2.5rem; /* 40px */
+            height: 2.5rem; /* 40px */
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            flex-shrink: 0; /* Prevent shrinking */
+            font-size: 0.875rem; /* text-sm */
+        }
+        /* Styling for user messages in chat bubble */
+        .message-bubble.user-message {
+            background-color: #3B82F6; /* blue-600 for dark theme */
+            color: #E0E7FF; /* blue-100 */
+            border-radius: 1rem;
+            border-bottom-right-radius: 0; /* Make one corner sharp for chat bubble effect */
+            padding: 0.75rem 2.5rem 0.75rem 0.75rem; /* Added right padding for edit button */
+            max-width: 100%; /* Fill parent flex item */
+            position: relative; /* Needed for absolute positioning of edit controls */
+        }
+        /* Styling for AI messages in chat bubble */
+        .message-bubble.ai-message {
+            background-color: #4B5563; /* gray-600 for dark theme */
+            color: #F9FAFB; /* gray-50 */
+            border-radius: 1rem;
+            border-bottom-left-radius: 0; /* Make one corner sharp for chat bubble effect */
+            padding: 0.75rem;
+            max-width: 100%; /* Fill parent flex item */
+            position: relative; /* Needed for absolute positioning of TTS button */
+        }
+        /* Timestamp styling */
+        .timestamp {
+            font-size: 0.75rem; /* text-xs */
+            color: #9CA3AF; /* gray-400 */
+            margin-top: 0.25rem; /* mt-1 */
+        }
+        /* Style for active microphone button */
+        .speech-active {
+            background-color: #EF4444; /* Red-500 */
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+        /* Edit controls always visible */
+        .message-bubble .edit-controls {
+            position: absolute;
+            top: 0.5rem; /* Adjust as needed */
+            right: 0.5rem; /* Position on the right side of the message bubble */
+            background-color: rgba(0, 0, 0, 0.3); /* Semi-transparent background for buttons */
+            border-radius: 0.5rem;
+            padding: 0.25rem;
+            display: flex; /* Ensure flex layout is applied */
+            gap: 0.25rem; /* Small gap between buttons */
+        }
+        /* Styles for editable message state */
+        .message-bubble.editing {
+            border: 2px solid #60A5FA; /* Blue-400 border */
+            padding: 0.65rem 2.5rem 0.65rem 0.75rem; /* Adjust padding due to border */
+        }
+        .edit-controls button {
+            display: flex; /* Use flex for centering SVG */
+            align-items: center;
+            justify-content: center;
+            width: 24px; /* Fixed width for icon buttons */
+            height: 24px; /* Fixed height for icon buttons */
+            padding: 0; /* Remove default padding */
+        }
+        /* Adjust button padding for text labels - now smaller */
+        .text-button {
+            padding: 0.4rem 0.6rem; /* Adjusted padding for text buttons, even smaller */
+            font-size: 0.875rem; /* text-sm */
+        }
+        /* Adjust padding for small icon buttons */
+        .small-icon-button {
+            padding: 0.4rem; /* Adjusted padding for small icon buttons */
+        }
+
+        /* Modal Overlay Styles */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7); /* Semi-transparent dark background */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000; /* Ensure it's on top of other content */
+            backdrop-filter: blur(5px); /* Optional: blur background for better focus */
+            transition: opacity 0.3s ease-in-out;
+            opacity: 0;
+            pointer-events: none; /* Allow clicks through when hidden */
+        }
+
+        .modal-overlay.visible {
+            opacity: 1;
+            pointer-events: auto; /* Enable clicks when visible */
+        }
+
+        /* Modal Content Styles - adjusted for half-page pop-up */
+        .modal-content {
+            background-color: #2D3748; /* Darker gray for modal background */
+            padding: 2.5rem; /* More padding for a spacious look */
+            border-radius: 1rem; /* Rounded corners */
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5); /* Stronger shadow */
+            position: relative;
+            max-width: 50%; /* Half-page width */
+            width: 100%; /* Ensure it takes full width up to max-width */
+            max-height: 80vh; /* Max height to prevent overflow on smaller screens */
+            overflow-y: auto; /* Enable scrolling if content is too long */
+            transform: translateY(-20px); /* Start slightly above for animation */
+            transition: transform 0.3s ease-in-out, opacity 0.3s ease-in-out;
+            opacity: 0;
+        }
+
+        .modal-overlay.visible .modal-content {
+            transform: translateY(0); /* Slide into place */
+            opacity: 1;
+        }
+
+        .modal-close-btn {
+            position: absolute;
+            top: 1rem;
+            right: 1.5rem;
+            background: none;
+            border: none;
+            font-size: 2rem;
+            color: #9CA3AF; /* Gray-400 */
+            cursor: pointer;
+            transition: color 0.2s;
+        }
+        .modal-close-btn:hover {
+            color: #F9FAFB; /* White on hover */
+        }
+
+        /* Responsive adjustments for modal on smaller screens */
+        @media (max-width: 768px) {
+            .modal-content {
+                max-width: 90%; /* Wider on small screens */
+                padding: 1.5rem;
+            }
+        }
+
+        /* New button for suggested questions - REMOVED */
+        /* .suggest-questions-btn {
+            position: absolute;
+            bottom: 0.5rem;
+            right: 0.5rem;
+            background-color: rgba(0, 0, 0, 0.3);
+            border-radius: 0.5rem;
+            padding: 0.25rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 24px;
+            height: 24px;
+            color: #9CA3AF;
+            cursor: pointer;
+            transition: color 0.2s, background-color 0.2s;
+        }
+        .suggest-questions-btn:hover {
+            color: #F9FAFB;
+            background-color: rgba(0, 0, 0, 0.5);
+        }
+        .suggest-questions-btn.loading {
+            cursor: not-allowed;
+            opacity: 0.7;
+            animation: spin 1s linear infinite;
+        } */
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 h-screen w-screen flex flex-col items-center justify-center">
+
+    <!-- AI Chat Section -->
+    <div class="bg-gray-800 rounded-xl shadow-2xl overflow-hidden w-full h-full flex flex-col p-8 md:p-12 border border-gray-700 relative max-w-4xl">
+        <h1 class="text-4xl font-bold text-center text-blue-400 mb-6 border-b-2 border-gray-700 pb-4" data-key="appTitle">
+            محادثة مع الذكاء الاصطناعي
+        </h1>
+        
+        <!-- Settings Button Group - Moved to top right -->
+        <div id="settingsBtnGroup" class="absolute top-4 right-4 flex flex-col items-center z-10">
+            <button id="settingsBtn" class="bg-blue-600 text-white rounded-lg shadow-md hover:bg-blue-700 transition duration-200 p-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>
+                </svg>
+            </button>
+            <span class="text-xs text-gray-400 mt-1" data-key="settings">الإعدادات</span>
+        </div>
+
+        <!-- New Chat and Summarize Buttons Group - Top Left -->
+        <div class="absolute top-4 left-4 flex gap-2 items-center z-10">
+            <div id="newChatBtnGroup" class="flex flex-col items-center">
+                <button id="newChatBtn" class="bg-blue-600 text-white rounded-lg shadow-md hover:bg-blue-700 transition duration-200 p-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/>
+                    </svg>
+                </button>
+                <span class="text-xs text-gray-400 mt-1" data-key="newChat">محادثة جديدة</span>
+            </div>
+            <div id="summarizeChatBtnGroup" class="flex flex-col items-center">
+                <button id="summarizeChatBtn" class="bg-yellow-600 text-white rounded-lg shadow-md hover:bg-yellow-700 transition duration-200 p-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M16 17v-3H9v-2h7V8l4 4-4 4zm-7-9h10V6H9v2zm0 3h5V9H9v2zm0 3h3v-2H9v2zM6 3h14c1.1 0 2 .9 2 2v14c0 1.1-.9 2-2 2H6c-1.1 0-2-.9-2-2V5c0-1.1.9-2 2-2z"/>
+                    </svg>
+                </button>
+                <span class="text-xs text-gray-400 mt-1" data-key="summarizeChat">تلخيص</span>
+            </div>
+        </div>
+
+        <!-- Chat messages container -->
+        <div id="chatContainer" class="flex-grow overflow-y-auto p-4 mb-4 bg-gray-700 rounded-lg flex flex-col space-y-4 max-h-[85vh]">
+            <!-- Initial AI message is now appended dynamically to include avatar and timestamp -->
+        </div>
+
+        <!-- Image Preview Area (hidden by default) -->
+        <div id="imagePreviewContainer" class="hidden mb-4 p-2 border border-gray-600 rounded-lg bg-gray-700">
+            <img id="imagePreview" class="w-full h-auto max-h-40 object-contain rounded-lg" src="https://placehold.co/400x150/374151/F9FAFB?text=صورة+معاينة" alt="معاينة الصورة">
+            <button id="removeImageBtn" class="mt-2 w-full bg-red-600 text-white p-2 rounded-lg shadow-md hover:bg-red-700 transition duration-200 text-sm" data-key="removeImage">إزالة الصورة</button>
+        </div>
+
+        <!-- Chat input and buttons -->
+        <div class="flex gap-2 items-center">
+            
+            <input type="text" id="chatInput" placeholder="اكتب رسالتك هنا..." class="flex-grow p-3 border border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-gray-700 text-gray-100">
+            
+            <!-- Send Button Group -->
+            <div id="sendChatBtnGroup" class="flex flex-col items-center">
+                <button id="sendChatBtn" class="bg-blue-600 text-white p-2 rounded-lg shadow-md hover:bg-blue-700 transition duration-200">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M21 12L3 3v7l12 2-12 2v7z" transform="scale(-1, 1) translate(-24, 0)"/>
+                    </svg>
+                </button>
+                <span class="text-xs text-gray-400 mt-1" data-key="send">إرسال</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="modal-overlay">
+        <div class="modal-content">
+            <button id="closeSettingsBtn" class="modal-close-btn">
+                &times;
+            </button>
+            <h2 class="text-3xl font-bold text-blue-400 mb-6 border-b-2 border-gray-700 pb-4 text-center" data-key="settingsModalTitle">
+                الإعدادات
+            </h2>
+
+            <!-- AI Response Style Section -->
+            <div class="mb-8">
+                <h3 class="text-xl font-semibold text-gray-100 mb-4" data-key="aiResponseStyleTitle">أسلوب رد الذكاء الاصطناعي</h3>
+                <div class="flex gap-2">
+                    <input type="text" id="aiResponseStyleInput" placeholder="اكتب أسلوب الرد المطلوب هنا (مثال: ودي وسريع وموجز)" class="flex-grow p-3 border border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-gray-700 text-gray-100 transition duration-200">
+                    <button id="saveStyleBtn" class="bg-gray-700 text-gray-100 p-3 rounded-lg shadow-md hover:bg-gray-600 transition duration-200 hidden" data-key="save">
+                        حفظ
+                    </button>
+                    <button id="defaultStyleBtn" class="bg-blue-600 text-white p-3 rounded-lg shadow-md hover:bg-blue-700 transition duration-200" data-key="default">
+                        افتراضي
+                    </button>
+                </div>
+                <p class="text-gray-400 text-sm mt-2" data-key="aiResponseStyleHint">اكتب أسلوباً مخصصاً أو اضغط على "افتراضي" للعودة للأسلوب الافتراضي.</p>
+            </div>
+
+            <!-- Language Selection Section -->
+            <div class="mb-8">
+                <h3 class="text-xl font-semibold text-gray-100 mb-4" data-key="languageTitle">اللغة</h3>
+                <div class="flex flex-col space-y-2">
+                    <label class="inline-flex items-center">
+                        <input type="radio" name="language" value="ar-SA" class="form-radio text-blue-500 h-4 w-4" checked>
+                        <span class="ml-2 text-gray-300" data-key="arabic">العربية</span>
+                    </label>
+                    <label class="inline-flex items-center">
+                        <input type="radio" name="language" value="en-US" class="form-radio text-blue-500 h-4 w-4">
+                        <span class="ml-2 text-gray-300" data-key="english">English</span>
+                    </label>
+                    <label class="inline-flex items-center">
+                        <input type="radio" name="language" value="es-ES" class="form-radio text-blue-500 h-4 w-4">
+                        <span class="ml-2 text-gray-300" data-key="spanish">Español</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- File Management Section -->
+            <div class="mb-8">
+                <h3 class="text-xl font-semibold text-gray-100 mb-4" data-key="fileManagementTitle">إدارة الملفات</h3>
+                <button id="fileUploadBtnModal" class="bg-blue-600 text-white rounded-lg shadow-md hover:bg-blue-700 transition duration-200 text-sm text-button w-full" data-key="uploadFile">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 inline-block mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                    </svg>
+                    رفع ملف
+                </button>
+                <input type="file" id="hiddenFileInput" accept="image/*" class="hidden">
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        const API_KEY = "AIzaSyBNqkvYut4P7lEyOHbMioCsvgSeCDUqKjY";
+        const GEMINI_TEXT_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${API_KEY}`;
+        const GEMINI_TTS_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${API_KEY}`;
+
+        // Translations object
+        const translations = {
+            'ar-SA': {
+                'appTitle': 'محادثة مع الذكاء الاصطناعي',
+                'newChat': 'محادثة جديدة',
+                'summarizeChat': 'تلخيص',
+                // 'suggestQuestions': 'اقتراح أسئلة', // Removed
+                'settings': 'الإعدادات',
+                'send': 'إرسال',
+                'chatInputPlaceholder': 'اكتب رسالتك هنا...',
+                'removeImage': 'إزالة الصورة',
+                'settingsModalTitle': 'الإعدادات',
+                'aiResponseStyleTitle': 'أسلوب رد الذكاء الاصطناعي',
+                'aiResponseStylePlaceholder': 'اكتب أسلوب الرد المطلوب هنا (مثال: ودي وسريع وموجز)',
+                'save': 'حفظ',
+                'default': 'افتراضي',
+                'aiResponseStyleHint': 'اكتب أسلوباً مخصصاً أو اضغط على "افتراضي" للعودة للأسلوب الافتراضي.',
+                'languageTitle': 'اللغة',
+                'arabic': 'العربية',
+                'english': 'English',
+                'spanish': 'Español',
+                'fileManagementTitle': 'إدارة الملفات',
+                'uploadFile': 'رفع ملف',
+                'initialAiMessage': 'مرحباً بك! أنا مساعدك الذكي. يمكنك أن تسألني عن أي شيء.',
+                'aiThinking': 'جاري التفكير...',
+                'imageFor': '(الصورة لـ: ',
+                'aiTextError': 'عذرًا، حدث خطأ أثناء معالجة طلبك (لا يوجد رد صالح من الذكاء الاصطناعي).',
+                'apiConnectionError': 'عذراً، حدث خطأ في الاتصال بالذكاء الاصطناعي: ',
+                'ttsInvalidData': 'عذراً، لم أتمكن من تشغيل الصوت (بيانات صوتية غير صالحة).',
+                'ttsGeneralError': 'عذراً، حدث خطأ أثناء تشغيل الصوت: ',
+                'alertTitleSorry': 'عذراً',
+                'alertTitleError': 'خطأ',
+                'alertOk': 'حسناً',
+                'youAvatar': 'أنت',
+                'aiAvatar': 'AI',
+                'editButtonTitle': 'تعديل',
+                'ttsButtonTitle': 'تشغيل الصوت',
+                'was': 'كانت: ',
+                'thenBecame': 'ثم أصبحت: ',
+                'imageLoadError': 'خطأ في تحميل الصورة',
+                'summaryPrefix': 'ملخص المحادثة: ',
+                // 'suggestedQuestionsPrefix': 'أسئلة مقترحة: ' // Removed
+            },
+            'en-US': {
+                'appTitle': 'AI Chat',
+                'newChat': 'New Chat',
+                'summarizeChat': 'Summarize',
+                // 'suggestQuestions': 'Suggest Questions', // Removed
+                'settings': 'Settings',
+                'send': 'Send',
+                'chatInputPlaceholder': 'Type your message here...',
+                'removeImage': 'Remove Image',
+                'settingsModalTitle': 'Settings',
+                'aiResponseStyleTitle': 'AI Response Style',
+                'aiResponseStylePlaceholder': 'Enter desired response style (e.g., friendly, quick, concise)',
+                'save': 'Save',
+                'default': 'Default',
+                'aiResponseStyleHint': 'Enter a custom style or click "Default" to revert to the default style.',
+                'languageTitle': 'Language',
+                'arabic': 'العربية',
+                'english': 'English',
+                'spanish': 'Español',
+                'fileManagementTitle': 'File Management',
+                'uploadFile': 'Upload File',
+                'initialAiMessage': 'Hello! I am your AI assistant. You can ask me anything.',
+                'aiThinking': 'Thinking...',
+                'imageFor': '(Image for: ',
+                'aiTextError': 'Sorry, an error occurred while processing your request (no valid AI response).',
+                'apiConnectionError': 'Sorry, an error occurred connecting to AI: ',
+                'ttsInvalidData': 'Sorry, could not play audio (invalid audio data).',
+                'ttsGeneralError': 'Sorry, an error occurred playing audio: ',
+                'alertTitleSorry': 'Sorry',
+                'alertTitleError': 'Error',
+                'alertOk': 'OK',
+                'youAvatar': 'You',
+                'aiAvatar': 'AI',
+                'editButtonTitle': 'Edit',
+                'ttsButtonTitle': 'Play Audio',
+                'was': 'Was: ',
+                'thenBecame': 'Then became: ' ,
+                'imageLoadError': 'Error loading image',
+                'summaryPrefix': 'Conversation Summary: ',
+                // 'suggestedQuestionsPrefix': 'Suggested Questions: ' // Removed
+            },
+            'es-ES': {
+                'appTitle': 'Chat de IA',
+                'newChat': 'Nuevo Chat',
+                'summarizeChat': 'Resumir',
+                // 'suggestQuestions': 'Sugerir Preguntas', // Removed
+                'settings': 'Configuración',
+                'send': 'Enviar',
+                'chatInputPlaceholder': 'Escribe tu mensaje aquí...',
+                'removeImage': 'Eliminar imagen',
+                'settingsModalTitle': 'Configuración',
+                'aiResponseStyleTitle': 'Estilo de respuesta de IA',
+                'aiResponseStylePlaceholder': 'Introduce el estilo de respuesta deseado (ej: amigable, rápido, conciso)',
+                'save': 'Guardar',
+                'default': 'Por defecto',
+                'aiResponseStyleHint': 'Introduce un estilo personalizado o haz clic en "Por defecto" para volver al estilo predeterminado.',
+                'languageTitle': 'Idioma',
+                'arabic': 'العربية',
+                'english': 'English',
+                'spanish': 'Español',
+                'fileManagementTitle': 'Gestión de archivos',
+                'uploadFile': 'Subir archivo',
+                'initialAiMessage': '¡Hola! Soy tu asistente de IA. Puedes preguntarme cualquier cosa.',
+                'aiThinking': 'Pensando...',
+                'imageFor': '(Imagen para: ',
+                'aiTextError': 'Lo siento, ocurrió un error al procesar tu solicitud (respuesta de IA no válida).',
+                'apiConnectionError': 'Lo siento, ocurrió un error al conectar con la IA: ',
+                'ttsInvalidData': 'Lo siento, no se pudo reproducir el audio (datos de audio no válidos).',
+                'ttsGeneralError': 'Lo siento, ocurrió un error al reproducir el audio: ',
+                'alertTitleSorry': 'Lo siento',
+                'alertTitleError': 'Error',
+                'alertOk': 'Aceptar',
+                'youAvatar': 'Tú',
+                'aiAvatar': 'IA',
+                'editButtonTitle': 'Editar',
+                'ttsButtonTitle': 'Reproducir audio',
+                'was': 'Era: ',
+                'thenBecame': 'Luego se convirtió en: ',
+                'imageLoadError': 'Error al cargar la imagen',
+                'summaryPrefix': 'Resumen de la Conversación: ',
+                // 'suggestedQuestionsPrefix': 'Preguntas Sugeridas: ' // Removed
+            }
+        };
+
+        // DOM Elements for Chatbot
+        const chatContainer = document.getElementById('chatContainer');
+        const chatInput = document.getElementById('chatInput');
+        const sendChatBtn = document.getElementById('sendChatBtn');
+        const sendChatBtnGroup = document.getElementById('sendChatBtnGroup');
+
+        // New DOM Elements for File Upload (now inside modal)
+        const fileUploadBtnModal = document.getElementById('fileUploadBtnModal');
+        const hiddenFileInput = document.getElementById('hiddenFileInput');
+        const imagePreviewContainer = document.getElementById('imagePreviewContainer');
+        const imagePreview = document.getElementById('imagePreview');
+        const removeImageBtn = document.getElementById('removeImageBtn');
+
+        // New DOM Element for New Chat Button
+        const newChatBtn = document.getElementById('newChatBtn');
+        const newChatBtnGroup = document.getElementById('newChatBtnGroup');
+
+        // New LLM-powered feature buttons
+        const summarizeChatBtn = document.getElementById('summarizeChatBtn'); // New: Summarize Chat button
+
+        // New DOM Elements for Settings Modal
+        const settingsBtn = document.getElementById('settingsBtn');
+        const settingsBtnGroup = document.getElementById('settingsBtnGroup');
+        const settingsModal = document.getElementById('settingsModal');
+        const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+        const aiResponseStyleInput = document.getElementById('aiResponseStyleInput');
+        const defaultStyleBtn = document.getElementById('defaultStyleBtn');
+        const saveStyleBtn = document.getElementById('saveStyleBtn');
+        const languageRadios = document.querySelectorAll('input[name="language"]');
+
+        // Global variable to store image data in Base64 format
+        let uploadedImageBase64 = null;
+
+        // Global variable to hold the AI response element that needs to be updated after an edit
+        let currentAiResponseElementForEdit = null;
+
+        // Global variable to store the currently applied AI response style
+        let currentAppliedAiStyle = '';
+
+        // New: Global variables for language
+        let currentLanguageCode = 'ar-SA';
+        let currentLanguageName = 'العربية';
+        let currentTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone; 
+
+        // Function to get current time in HH:MM format (based on currentLanguageCode and currentTimezone)
+        function getCurrentTime() {
+            return new Date().toLocaleTimeString(currentLanguageCode, {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: true,
+                timeZone: currentTimezone
+            });
+        }
+
+        // Function to enable/disable main input elements
+        function toggleInputState(enable) {
+            chatInput.disabled = !enable;
+            sendChatBtn.disabled = !enable;
+            if (enable) {
+                chatInput.focus();
+            }
+        }
+
+        // Simplified function to manage button visibility (no image generation mode)
+        function updateButtonVisibility() {
+            chatInput.placeholder = translations[currentLanguageCode]['chatInputPlaceholder'];
+            newChatBtnGroup.classList.remove('hidden');
+            summarizeChatBtn.closest('.flex.flex-col.items-center').classList.remove('hidden');
+            settingsBtnGroup.classList.remove('hidden');
+            chatInput.value = '';
+            chatInput.focus();
+        }
+
+        // Helper function to convert base64 to ArrayBuffer
+        function base64ToArrayBuffer(base64) {
+            const binaryString = atob(base64);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            return bytes.buffer;
+        }
+
+        // Helper function to convert PCM audio data to WAV format
+        function pcmToWav(pcm16, sampleRate) {
+            const numChannels = 1;
+            const bytesPerSample = 2;
+            const blockAlign = numChannels * bytesPerSample;
+            const byteRate = sampleRate * blockAlign;
+
+            const dataLength = pcm16.length * bytesPerSample;
+            const buffer = new ArrayBuffer(44 + dataLength);
+            const view = new DataView(buffer);
+
+            // RIFF chunk descriptor
+            writeString(view, 0, 'RIFF');
+            view.setUint32(4, 36 + dataLength, true);
+            writeString(view, 8, 'WAVE');
+
+            // FMT sub-chunk
+            writeString(view, 12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true);
+            view.setUint16(22, numChannels, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, byteRate, true);
+            view.setUint16(32, blockAlign, true);
+            view.setUint16(34, 16, true);
+
+            // DATA sub-chunk
+            writeString(view, 36, 'data');
+            view.setUint32(40, dataLength, true);
+
+            // Write PCM data
+            let offset = 44;
+            for (let i = 0; i < pcm16.length; i++) {
+                view.setInt16(offset, pcm16[i], true);
+                offset += bytesPerSample;
+            }
+
+            return new Blob([view], { type: 'audio/wav' });
+        }
+
+        function writeString(view, offset, string) {
+            for (let i = 0; i < string.length; i++) {
+                view.setUint8(offset + i, string.charCodeAt(i));
+            }
+        }
+
+        // Function to play audio from a URL (Blob URL)
+        function playAudio(audioUrl) {
+            const audio = new Audio(audioUrl);
+            audio.play().catch(e => console.error("Error playing audio:", e));
+        }
+
+        // Function to generate TTS and play it
+        async function generateTTS(text, buttonElement) {
+            buttonElement.disabled = true;
+            buttonElement.classList.add('loading');
+            const originalIcon = buttonElement.innerHTML;
+
+            buttonElement.innerHTML = '<svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>';
+
+            try {
+                const payload = {
+                    contents: [{
+                        parts: [{ text: text }]
+                    }],
+                    generationConfig: {
+                        responseModalities: ["AUDIO"],
+                        speechConfig: {
+                            voiceConfig: {
+                                prebuiltVoiceConfig: { voiceName: "Kore" }
+                            }
+                        }
+                    },
+                    model: "gemini-2.5-flash-preview-tts"
+                };
+
+                const response = await fetch(GEMINI_TTS_API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    const errorBody = await response.text();
+                    console.error("TTS API request failed:", response.status, response.statusText, errorBody);
+                    throw new Error(`TTS API request failed: ${response.status} ${response.statusText}. Details: ${errorBody}`);
+                }
+
+                const result = await response.json();
+                const part = result?.candidates?.[0]?.content?.parts?.[0];
+                const audioData = part?.inlineData?.data;
+                const mimeType = part?.inlineData?.mimeType;
+
+                if (audioData && mimeType && mimeType.startsWith("audio/L16")) {
+                    const sampleRateMatch = mimeType.match(/rate=(\d+)/);
+                    const sampleRate = sampleRateMatch ? parseInt(sampleRateMatch[1], 10) : 16000;
+                    const pcmData = base64ToArrayBuffer(audioData);
+                    const pcm16 = new Int16Array(pcmData);
+                    const wavBlob = pcmToWav(pcm16, sampleRate);
+                    const audioUrl = URL.createObjectURL(wavBlob);
+                    playAudio(audioUrl);
+                } else {
+                    console.error("Invalid audio data or mime type received:", part);
+                    showCustomAlert(translations[currentLanguageCode]['alertTitleSorry'], translations[currentLanguageCode]['ttsInvalidData']);
+                }
+            } catch (error) {
+                console.error("Error generating or playing TTS:", error);
+                showCustomAlert(translations[currentLanguageCode]['alertTitleError'], `${translations[currentLanguageCode]['ttsGeneralError']} ${error.message.substring(0, 100)}...`);
+            } finally {
+                buttonElement.disabled = false;
+                buttonElement.classList.remove('loading');
+                buttonElement.innerHTML = originalIcon;
+            }
+        }
+
+        // Custom Alert/Confirmation Modal functions (replacing native alert/confirm)
+        function showCustomAlert(title, message) {
+            const modal = document.createElement('div');
+            modal.className = 'modal-overlay visible';
+            modal.innerHTML = `
+                <div class="modal-content">
+                    <h3 class="text-xl font-bold text-red-400 mb-4">${title}</h3>
+                    <p class="text-gray-200 mb-6">${message}</p>
+                    <button class="bg-blue-600 text-white p-2 rounded-lg shadow-md hover:bg-blue-700 transition duration-200 w-full" onclick="this.closest('.modal-overlay').remove()">${translations[currentLanguageCode]['alertOk']}</button>
+                </div>
+            `;
+            document.body.appendChild(modal);
+        }
+
+        // Helper function to append a new message to the chat container
+        function appendMessage(text, sender, isEditedMessageDisplay = false, imageUrl = null) {
+            const messageWrapper = document.createElement('div');
+            messageWrapper.className = `message-wrapper flex items-start gap-3 mb-4 ${sender === 'user' ? 'flex-row-reverse' : ''}`;
+
+            const avatarDiv = document.createElement('div');
+            avatarDiv.className = `avatar ${sender === 'user' ? 'bg-blue-600 text-white' : 'bg-gray-600 text-white'}`;
+            avatarDiv.textContent = sender === 'user' ? translations[currentLanguageCode]['youAvatar'] : translations[currentLanguageCode]['aiAvatar'];
+
+            const messageContentDiv = document.createElement('div');
+            messageContentDiv.className = `message-content flex-grow flex flex-col ${sender === 'user' ? 'items-end' : 'items-start'}`;
+
+            const messageBubble = document.createElement('div');
+            messageBubble.className = `message-bubble ${sender}-message`;
+
+            if (imageUrl) {
+                const imgElement = document.createElement('img');
+                imgElement.src = imageUrl;
+                imgElement.alt = "Attached image";
+                imgElement.className = "w-full h-auto max-h-48 object-contain rounded-lg mb-2";
+                messageBubble.appendChild(imgElement);
+            }
+
+            const messageP = document.createElement('p');
+            messageP.innerHTML = text.replace(/\n/g, '<br>');
+            messageBubble.appendChild(messageP);
+
+            const timestampDiv = document.createElement('div');
+            timestampDiv.className = `timestamp ${sender === 'user' ? 'ml-auto' : 'mr-auto'}`;
+            timestampDiv.textContent = getCurrentTime();
+
+            if (sender === 'user' && !isEditedMessageDisplay) {
+                messageP.dataset.originalText = text;
+
+                const editControls = document.createElement('div');
+                editControls.className = 'edit-controls flex gap-1 ml-2';
+                editControls.innerHTML = `
+                    <button class="edit-btn text-gray-400 hover:text-blue-400 p-1 rounded-full" title="${translations[currentLanguageCode]['editButtonTitle']}">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                        </svg>
+                    </button>
+                `;
+                messageBubble.appendChild(editControls);
+
+                const editBtn = editControls.querySelector('.edit-btn');
+                editBtn.addEventListener('click', () => {
+                    const currentDisplayedText = messageP.innerText.trim();
+                    let textToEdit = currentDisplayedText;
+
+                    const becameIndex = currentDisplayedText.indexOf(translations[currentLanguageCode]['thenBecame']);
+                    if (becameIndex !== -1) {
+                        textToEdit = currentDisplayedText.substring(becameIndex + translations[currentLanguageCode]['thenBecame'].length).trim();
+                    } else {
+                        textToEdit = messageP.dataset.originalText; 
+                    }
+
+                    messageP.innerText = textToEdit;
+                    messageP.contentEditable = "true";
+                    messageP.focus();
+                    messageBubble.classList.add('editing');
+                    toggleInputState(false);
+                    editBtn.classList.add('hidden');
+
+                    let nextSiblingWrapper = messageWrapper.nextElementSibling;
+                    while (nextSiblingWrapper && !nextSiblingWrapper.querySelector('.ai-message')) {
+                        nextSiblingWrapper = nextSiblingWrapper.nextElementSibling;
+                    }
+                    currentAiResponseElementForEdit = nextSiblingWrapper ? nextSiblingWrapper.querySelector('.ai-message') : null;
+                });
+
+                messageP.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        const newText = messageP.innerText.trim();
+                        const originalText = messageP.dataset.originalText;
+
+                        messageP.contentEditable = "false";
+                        messageBubble.classList.remove('editing');
+                        toggleInputState(true);
+                        editBtn.classList.remove('hidden');
+
+                        if (newText !== originalText) {
+                            messageP.innerHTML = `
+                                ${translations[currentLanguageCode]['was']}<span class="text-gray-400">${originalText.replace(/\n/g, '<br>')}</span><br>
+                                ${translations[currentLanguageCode]['thenBecame']}${newText.replace(/\n/g, '<br>')}`
+                            ;
+                            sendMessage(newText, uploadedImageBase64, currentAiResponseElementForEdit); // Pass uploadedImageBase64
+                        } else {
+                            messageP.innerHTML = originalText.replace(/\n/g, '<br>');
+                        }
+                        currentAiResponseElementForEdit = null;
+                    }
+                });
+
+            } else { // For AI messages
+                // TTS button
+                const ttsButton = document.createElement('button');
+                ttsButton.className = 'read-aloud-btn';
+                // Adjust position for TTS button to bottom-left
+                ttsButton.style.position = 'absolute';
+                ttsButton.style.bottom = '0.5rem';
+                ttsButton.style.left = '0.5rem';
+                ttsButton.style.backgroundColor = 'rgba(0, 0, 0, 0.3)';
+                ttsButton.style.borderRadius = '0.5rem';
+                ttsButton.style.padding = '0.25rem';
+                ttsButton.style.display = 'flex';
+                ttsButton.style.alignItems = 'center';
+                ttsButton.style.justifyContent = 'center';
+                ttsButton.style.width = '24px';
+                ttsButton.style.height = '24px';
+                ttsButton.style.color = '#9CA3AF';
+                ttsButton.style.cursor = 'pointer';
+                ttsButton.style.transition = 'color 0.2s, background-color 0.2s';
+
+                ttsButton.innerHTML = `
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.98 7-4.66 7-8.77s-2.99-7.79-7-8.77z"/>
+                    </svg>
+                `;
+                ttsButton.title = translations[currentLanguageCode]['ttsButtonTitle'];
+                ttsButton.addEventListener('click', () => {
+                    generateTTS(messageP.textContent, ttsButton);
+                });
+                messageBubble.appendChild(ttsButton);
+
+                // Removed Suggest Questions button
+                // const suggestQuestionsButton = document.createElement('button');
+                // suggestQuestionsButton.className = 'suggest-questions-btn';
+                // suggestQuestionsButton.innerHTML = `
+                //     <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                //         <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
+                //     </svg>
+                // `; // Info/Question mark icon
+                // suggestQuestionsButton.title = translations[currentLanguageCode]['suggestQuestions'];
+                // suggestQuestionsButton.addEventListener('click', () => {
+                //     suggestFollowUpQuestions(messageP.textContent, suggestQuestionsButton);
+                // });
+                // messageBubble.appendChild(suggestQuestionsButton);
+            }
+            
+            messageContentDiv.appendChild(messageBubble);
+            messageContentDiv.appendChild(timestampDiv);
+            messageWrapper.appendChild(avatarDiv);
+            messageWrapper.appendChild(messageContentDiv);
+            chatContainer.appendChild(messageWrapper);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+            return messageBubble;
+        }
+
+        // --- Chatbot Functionality (using Gemini API) ---
+        async function sendMessage(promptText = chatInput.value.trim(), imageBase64 = null, targetAiResponseElement = null) {
+            let userMessageContent = promptText;
+            let promptForAI = promptText;
+
+            if (!userMessageContent && !imageBase64) {
+                return;
+            } else if (!userMessageContent && imageBase64) {
+                promptForAI = translations[currentLanguageCode]['imageFor'].slice(0, -2);
+            }
+
+            const userDefinedStyle = currentAppliedAiStyle;
+            if (userDefinedStyle && userDefinedStyle.toLowerCase() !== translations['ar-SA']['default'].toLowerCase() && userDefinedStyle.toLowerCase() !== translations['en-US']['default'].toLowerCase() && userDefinedStyle.toLowerCase() !== translations['es-ES']['default'].toLowerCase()) {
+                promptForAI = `(${userDefinedStyle}): ${promptForAI}`;
+            }
+            
+            if (currentLanguageCode !== 'ar-SA') {
+                promptForAI = `${promptForAI} (Respond in ${currentLanguageName})`;
+            }
+
+            let aiLoadingMessageBubble;
+
+            if (targetAiResponseElement) {
+                aiLoadingMessageBubble = targetAiResponseElement;
+                aiLoadingMessageBubble.querySelector('p').textContent = translations[currentLanguageCode]['aiThinking'];
+                aiLoadingMessageBubble.classList.add('loading-message');
+            } else {
+                appendMessage(userMessageContent, 'user', false, imageBase64);
+                chatInput.value = '';
+                imagePreviewContainer.classList.add('hidden');
+                imagePreview.src = `https://placehold.co/400x150/374151/F9FAFB?text=${translations[currentLanguageCode]['imageLoadError'].replace(/ /g, '+')}`;
+                hiddenFileInput.value = '';
+                uploadedImageBase64 = null;
+                aiLoadingMessageBubble = appendMessage(translations[currentLanguageCode]['aiThinking'], 'ai');
+            }
+            
+            try {
+                const chatHistoryParts = [];
+                if (promptForAI) {
+                    chatHistoryParts.push({ text: promptForAI });
+                }
+                if (imageBase64) {
+                    const mimeType = imageBase64.substring(5, imageBase64.indexOf(';'));
+                    const data = imageBase64.split(',')[1];
+                    chatHistoryParts.push({
+                        inlineData: {
+                            mimeType: mimeType,
+                            data: data
+                        }
+                    });
+                }
+
+                const payload = { contents: [{ role: "user", parts: chatHistoryParts }] };
+
+                const response = await fetch(GEMINI_TEXT_API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                if (!response.ok) {
+                    const errorBody = await response.text();
+                    console.error("Gemini API request failed:", response.status, response.statusText, errorBody);
+                    throw new Error(`Gemini API request failed: ${response.status} ${response.statusText}. Details: ${errorBody}`);
+                }
+
+                const result = await response.json();
+                console.log("Gemini API Raw Result:", result);
+                
+                if (result.candidates && result.candidates.length > 0 &&
+                    result.candidates[0].content && result.candidates[0].content.parts &&
+                    result.candidates[0].content.parts.length > 0) {
+                    const aiResponseText = result.candidates[0].content.parts[0].text;
+                    aiLoadingMessageBubble.querySelector('p').innerHTML = aiResponseText.replace(/\n/g, '<br>');
+                } else {
+                    aiLoadingMessageBubble.querySelector('p').textContent = translations[currentLanguageCode]['aiTextError'];
+                }
+                aiLoadingMessageBubble.classList.remove('loading-message');
+
+            } catch (error) {
+                console.error("Error fetching response:", error);
+                aiLoadingMessageBubble.querySelector('p').textContent = `${translations[currentLanguageCode]['apiConnectionError']} ${error.message.substring(0, 100)}...`;
+                aiLoadingMessageBubble.classList.remove('loading-message');
+            }
+        }
+
+        // --- LLM-Powered Features ---
+
+        async function summarizeChatHistory() {
+            const chatMessages = chatContainer.querySelectorAll('.message-wrapper');
+            if (chatMessages.length <= 1) { // Only initial AI message
+                showCustomAlert(translations[currentLanguageCode]['alertTitleSorry'], "لا توجد محادثة لتلخيصها.");
+                return;
+            }
+
+            summarizeChatBtn.disabled = true;
+            summarizeChatBtn.classList.add('loading');
+            const originalSummarizeIcon = summarizeChatBtn.innerHTML;
+            summarizeChatBtn.innerHTML = '<svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>';
+
+            let fullChatHistory = '';
+            chatMessages.forEach(msgWrapper => {
+                const sender = msgWrapper.querySelector('.avatar').textContent === translations[currentLanguageCode]['youAvatar'] ? 'User' : 'AI';
+                const messageText = msgWrapper.querySelector('.message-bubble p').innerText;
+                fullChatHistory += `${sender}: ${messageText}\n`;
+            });
+
+            const prompt = `Please summarize the following conversation in ${currentLanguageName}:\n\n${fullChatHistory}`;
+            
+            try {
+                const payload = { contents: [{ role: "user", parts: [{ text: prompt }] }] };
+                const response = await fetch(GEMINI_TEXT_API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    const errorBody = await response.text();
+                    console.error("Summarization API request failed:", response.status, response.statusText, errorBody);
+                    throw new Error(`Summarization API request failed: ${response.status} ${response.statusText}. Details: ${errorBody}`);
+                }
+
+                const result = await response.json();
+                const summaryText = result?.candidates?.[0]?.content?.parts?.[0]?.text || translations[currentLanguageCode]['aiTextError'];
+                
+                appendMessage(`${translations[currentLanguageCode]['summaryPrefix']}${summaryText}`, 'ai');
+
+            } catch (error) {
+                console.error("Error summarizing chat:", error);
+                showCustomAlert(translations[currentLanguageCode]['alertTitleError'], `${translations[currentLanguageCode]['apiConnectionError']} ${error.message.substring(0, 100)}...`);
+            } finally {
+                summarizeChatBtn.disabled = false;
+                summarizeChatBtn.classList.remove('loading');
+                summarizeChatBtn.innerHTML = originalSummarizeIcon;
+            }
+        }
+
+        // Removed the suggestFollowUpQuestions function entirely
+        // async function suggestFollowUpQuestions(aiMessageText, buttonElement) {
+        //     buttonElement.disabled = true;
+        //     buttonElement.classList.add('loading');
+        //     const originalSuggestIcon = buttonElement.innerHTML;
+        //     buttonElement.innerHTML = '<svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>';
+
+        //     const prompt = `Based on the following text, suggest 3-5 concise follow-up questions in ${currentLanguageName}. Format them as a bulleted list:\n\n"${aiMessageText}"`;
+            
+        //     try {
+        //         const payload = { contents: [{ role: "user", parts: [{ text: prompt }] }] };
+        //         const response = await fetch(GEMINI_TEXT_API_URL, {
+        //             method: 'POST',
+        //             headers: { 'Content-Type': 'application/json' },
+        //             body: JSON.stringify(payload)
+        //         });
+
+        //         if (!response.ok) {
+        //             const errorBody = await response.text();
+        //             console.error("Suggest questions API request failed:", response.status, response.statusText, errorBody);
+        //             throw new Error(`Suggest questions API request failed: ${response.status} ${response.statusText}. Details: ${errorBody}`);
+        //         }
+
+        //         const result = await response.json();
+        //         const suggestedQuestionsText = result?.candidates?.[0]?.content?.parts?.[0]?.text || translations[currentLanguageCode]['aiTextError'];
+                
+        //         appendMessage(`${translations[currentLanguageCode]['suggestedQuestionsPrefix']}${suggestedQuestionsText}`, 'ai');
+
+        //     } catch (error) {
+        //         console.error("Error suggesting questions:", error);
+        //         showCustomAlert(translations[currentLanguageCode]['alertTitleError'], `${translations[currentLanguageCode]['apiConnectionError']} ${error.message.substring(0, 100)}...`);
+        //     } finally {
+        //         buttonElement.disabled = false;
+        //         buttonElement.classList.remove('loading');
+        //         buttonElement.innerHTML = originalSuggestIcon;
+        //     }
+        // }
+
+        // --- File Upload Functionality ---
+        fileUploadBtnModal.addEventListener('click', () => {
+            hiddenFileInput.click();
+        });
+
+        hiddenFileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    uploadedImageBase64 = event.target.result;
+                    imagePreview.src = uploadedImageBase64;
+                    imagePreviewContainer.classList.remove('hidden');
+                    settingsModal.classList.remove('visible');
+                };
+                reader.readAsDataURL(file);
+            } else {
+                imagePreviewContainer.classList.add('hidden');
+                imagePreview.src = `https://placehold.co/400x150/374151/F9FAFB?text=${translations[currentLanguageCode]['imageLoadError'].replace(/ /g, '+')}`;
+                hiddenFileInput.value = '';
+                uploadedImageBase64 = null;
+            }
+        });
+
+        removeImageBtn.addEventListener('click', () => {
+            imagePreviewContainer.classList.add('hidden');
+            imagePreview.src = `https://placehold.co/400x150/374151/F9FAFB?text=${translations[currentLanguageCode]['imageLoadError'].replace(/ /g, '+')}`;
+            hiddenFileInput.value = '';
+            uploadedImageBase64 = null;
+        });
+
+        // --- Translation Application ---
+        function applyTranslations() {
+            // Update HTML dir attribute
+            document.documentElement.setAttribute('dir', currentLanguageCode.startsWith('ar') ? 'rtl' : 'ltr');
+
+            // Update title
+            document.querySelector('title').textContent = translations[currentLanguageCode]['appTitle'];
+            document.querySelector('h1[data-key="appTitle"]').textContent = translations[currentLanguageCode]['appTitle'];
+
+            // Update buttons and spans
+            document.querySelector('[data-key="newChat"]').textContent = translations[currentLanguageCode]['newChat'];
+            document.querySelector('[data-key="summarizeChat"]').textContent = translations[currentLanguageCode]['summarizeChat'];
+            document.querySelector('[data-key="settings"]').textContent = translations[currentLanguageCode]['settings'];
+            document.querySelector('[data-key="send"]').textContent = translations[currentLanguageCode]['send'];
+            document.querySelector('[data-key="removeImage"]').textContent = translations[currentLanguageCode]['removeImage'];
+            
+            // Update modal elements
+            document.querySelector('[data-key="settingsModalTitle"]').textContent = translations[currentLanguageCode]['settingsModalTitle'];
+            document.querySelector('[data-key="aiResponseStyleTitle"]').textContent = translations[currentLanguageCode]['aiResponseStyleTitle'];
+            document.getElementById('aiResponseStyleInput').placeholder = translations[currentLanguageCode]['aiResponseStylePlaceholder'];
+            document.querySelector('[data-key="save"]').textContent = translations[currentLanguageCode]['save'];
+            document.querySelector('[data-key="default"]').textContent = translations[currentLanguageCode]['default'];
+            document.querySelector('[data-key="aiResponseStyleHint"]').textContent = translations[currentLanguageCode]['aiResponseStyleHint'];
+            
+            document.querySelector('[data-key="languageTitle"]').textContent = translations[currentLanguageCode]['languageTitle'];
+            document.querySelector('span[data-key="arabic"]').textContent = translations[currentLanguageCode]['arabic'];
+            document.querySelector('span[data-key="english"]').textContent = translations[currentLanguageCode]['english'];
+            document.querySelector('span[data-key="spanish"]').textContent = translations[currentLanguageCode]['spanish'];
+            
+            document.querySelector('[data-key="fileManagementTitle"]').textContent = translations[currentLanguageCode]['fileManagementTitle'];
+            document.querySelector('[data-key="uploadFile"]').textContent = translations[currentLanguageCode]['uploadFile'];
+
+            // Update input placeholder based on current mode
+            updateButtonVisibility();
+
+            // Update image placeholder for preview
+            imagePreview.src = `https://placehold.co/400x150/374151/F9FAFB?text=${translations[currentLanguageCode]['imageLoadError'].replace(/ /g, '+')}`;
+
+            // Re-render existing messages to update timestamps and edit/TTS button titles
+            const messages = chatContainer.querySelectorAll('.message-wrapper');
+            messages.forEach(msgWrapper => {
+                const sender = msgWrapper.querySelector('.avatar').textContent === translations['ar-SA']['youAvatar'] || msgWrapper.querySelector('.avatar').textContent === translations['en-US']['youAvatar'] || msgWrapper.querySelector('.avatar').textContent === translations['es-ES']['youAvatar'] ? 'user' : 'ai';
+                const messageP = msgWrapper.querySelector('.message-bubble p');
+                const timestampDiv = msgWrapper.querySelector('.timestamp');
+                const ttsButton = msgWrapper.querySelector('.read-aloud-btn');
+                const editButton = msgWrapper.querySelector('.edit-btn');
+                // const suggestQuestionsButton = msgWrapper.querySelector('.suggest-questions-btn'); // Removed
+
+                // Update avatar text
+                msgWrapper.querySelector('.avatar').textContent = sender === 'user' ? translations[currentLanguageCode]['youAvatar'] : translations[currentLanguageCode]['aiAvatar'];
+                
+                // Update timestamp
+                timestampDiv.textContent = getCurrentTime();
+
+                // Update edit button title
+                if (editButton) {
+                    editButton.title = translations[currentLanguageCode]['editButtonTitle'];
+                }
+
+                // Update TTS button title
+                if (ttsButton) {
+                    ttsButton.title = translations[currentLanguageCode]['ttsButtonTitle'];
+                }
+
+                // Removed Suggest Questions button title update
+                // if (suggestQuestionsButton) {
+                //     suggestQuestionsButton.title = translations[currentLanguageCode]['suggestQuestions'];
+                // }
+
+                // Update "was: then became:" text for edited messages
+                const originalText = messageP.dataset.originalText;
+                if (originalText && messageP.innerHTML.includes('<span class="text-gray-400">')) {
+                    messageP.innerHTML = `
+                        ${translations[currentLanguageCode]['was']}<span class="text-gray-400">${originalText.replace(/\n/g, '<br>')}</span><br>
+                        ${translations[currentLanguageCode]['thenBecame']}${messageP.innerText.substring(messageP.innerText.indexOf(originalText) + originalText.length).trim().replace(/\n/g, '<br>')}`
+                    ;
+                }
+            });
+        }
+
+        // --- Event Listeners ---
+
+        // New Chat Button functionality
+        newChatBtn.addEventListener('click', () => {
+            chatContainer.innerHTML = '';
+            appendMessage(translations[currentLanguageCode]['initialAiMessage'], 'ai');
+            chatInput.value = '';
+            imagePreviewContainer.classList.add('hidden');
+            imagePreview.src = `https://placehold.co/400x150/374151/F9FAFB?text=${translations[currentLanguageCode]['imageLoadError'].replace(/ /g, '+')}`;
+            hiddenFileInput.value = '';
+            uploadedImageBase64 = null;
+            currentAiResponseElementForEdit = null;
+            aiResponseStyleInput.value = currentAppliedAiStyle;
+            updateStyleButtonsState(); 
+            toggleInputState(true);
+            chatInput.focus();
+        });
+
+        // Summarize Chat Button functionality
+        summarizeChatBtn.addEventListener('click', summarizeChatHistory);
+
+        // Settings Button functionality
+        settingsBtn.addEventListener('click', () => {
+            settingsModal.classList.add('visible');
+            aiResponseStyleInput.value = currentAppliedAiStyle;
+            languageRadios.forEach(radio => {
+                if (radio.value === currentLanguageCode) {
+                    radio.checked = true;
+                }
+            });
+            updateStyleButtonsState();
+        });
+
+        // Close Settings Modal
+        closeSettingsBtn.addEventListener('click', () => {
+            settingsModal.classList.remove('visible');
+        });
+
+        // Default Style Button functionality
+        defaultStyleBtn.addEventListener('click', () => {
+            aiResponseStyleInput.value = '';
+            currentAppliedAiStyle = '';
+            aiResponseStyleInput.focus();
+            updateStyleButtonsState();
+        });
+
+        // Save Style Button functionality
+        saveStyleBtn.addEventListener('click', () => {
+            currentAppliedAiStyle = aiResponseStyleInput.value.trim();
+            aiResponseStyleInput.focus();
+            updateStyleButtonsState();
+        });
+
+        // Function to update the default and save style buttons' state (colors and visibility)
+        function updateStyleButtonsState() {
+            const inputValue = aiResponseStyleInput.value.trim();
+
+            if (inputValue !== '') {
+                saveStyleBtn.classList.remove('hidden');
+                if (inputValue === currentAppliedAiStyle) {
+                    saveStyleBtn.classList.remove('bg-blue-600', 'text-white', 'hover:bg-blue-700');
+                    saveStyleBtn.classList.add('bg-gray-700', 'text-gray-100', 'hover:bg-gray-600');
+                } else {
+                    saveStyleBtn.classList.remove('bg-gray-700', 'text-gray-100', 'hover:bg-gray-600');
+                    saveStyleBtn.classList.add('bg-blue-600', 'text-white', 'hover:bg-blue-700');
+                }
+            } else {
+                saveStyleBtn.classList.add('hidden');
+            }
+
+            if (inputValue === '' && currentAppliedAiStyle === '') {
+                defaultStyleBtn.classList.remove('bg-blue-600', 'text-white', 'hover:bg-blue-700');
+                defaultStyleBtn.classList.add('bg-gray-700', 'text-gray-100', 'hover:bg-gray-600');
+            } else if (inputValue === currentAppliedAiStyle && inputValue !== '') {
+                defaultStyleBtn.classList.remove('bg-gray-700', 'text-gray-100', 'hover:bg-gray-600');
+                defaultStyleBtn.classList.add('bg-blue-600', 'text-white', 'hover:bg-blue-700');
+            } else {
+                defaultStyleBtn.classList.remove('bg-blue-600', 'text-white', 'hover:bg-blue-700');
+                defaultStyleBtn.classList.add('bg-gray-700', 'text-gray-100', 'hover:bg-gray-600');
+            }
+        }
+
+        // Listen for input changes in the AI response style field
+        aiResponseStyleInput.addEventListener('input', updateStyleButtonsState);
+
+        // Event listener for language radio buttons
+        languageRadios.forEach(radio => {
+            radio.addEventListener('change', (event) => {
+                currentLanguageCode = event.target.value;
+                switch (currentLanguageCode) {
+                    case 'ar-SA':
+                        currentLanguageName = 'العربية';
+                        break;
+                    case 'en-US':
+                        currentLanguageName = 'English';
+                        break;
+                    case 'es-ES':
+                        currentLanguageName = 'Españول';
+                        break;
+                    default:
+                        currentLanguageName = 'العربية';
+                }
+                console.log(`Language changed to: ${currentLanguageName} (${currentLanguageCode})`);
+                applyTranslations();
+            });
+        });
+
+        // Send chat message when the send button is clicked
+        sendChatBtn.addEventListener('click', () => {
+            const messageText = chatInput.value.trim();
+            if (messageText || uploadedImageBase64) {
+                sendMessage(messageText, uploadedImageBase64);
+            }
+        });
+        // Send chat message when Enter key is pressed in the input field
+        chatInput.addEventListener('keyup', (event) => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                const messageText = chatInput.value.trim();
+                if (messageText || uploadedImageBase64) {
+                    sendMessage(messageText, uploadedImageBase64);
+                }
+            }
+        });
+
+        // Initial setup on page load
+        document.addEventListener('DOMContentLoaded', () => {
+            applyTranslations(); 
+            chatContainer.innerHTML = '';
+            appendMessage(translations[currentLanguageCode]['initialAiMessage'], 'ai');
+        });
+
+    </script>
+</body>
+</html>
